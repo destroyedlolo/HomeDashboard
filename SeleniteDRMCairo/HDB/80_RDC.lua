@@ -77,6 +77,40 @@ local function rdc()
 		}
 	)
 
+	TempArea( self,
+		"TSdBB", "maison/Temperature/SdB Bas",
+		260,122,
+		{
+			timeout=7200,
+			border=COL_BORDER,
+			shadow=true,
+			transparency=true
+		}
+	)
+
+	TempArea( self,
+		"TCuisine", "maison/Temperature/Cuisine",
+		502,142,
+		{
+			timeout=7200,
+			border=COL_BORDER,
+			shadow=true,
+			transparency=true
+		}
+	)
+
+	TempArea( self,
+		"TCouloir", "maison/Temperature/Couloir",
+		392,108,
+		{
+			timeout=7200,
+			width=100,
+			border=COL_BORDER,
+			shadow=true,
+			transparency=true
+		}
+	)
+
 	local srf_JourFerie = FieldBlink( self, animTimer, 750, 580, fonts.digit, COL_DIGIT, {
 		align = ALIGN_CENTER, 
 		sample_text = "Victoire des allies",
