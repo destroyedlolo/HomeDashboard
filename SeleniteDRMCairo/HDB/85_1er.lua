@@ -69,7 +69,7 @@ local function etage()
 
 	local TChAmis = TempArea( self,
 		"TAmis", "maison/Temperature/Chambre Amis",
-		319,95,
+		323,95,
 		{
 			TempTracking=MAJORDOME .. "/SurveillanceChAmis/status",
 			border=COL_BORDER,
@@ -79,6 +79,18 @@ local function etage()
 	)
 
 	TempArea( self, "TGrenierSud", "maison/Temperature/Grenier Sud", 557,185, { border=COL_BORDER, shadow=true, transparency=true })
+
+	TempArea( self,
+		"TCouloir", "maison/Temperature/SdB Haut",
+		206,126,
+		{
+			timeout=7200,
+			width=100,
+			border=COL_BORDER,
+			shadow=true,
+			transparency=true
+		}
+	)
 
 	Porte( self, 'PorteGS', 'maison/IO/Porte_GSud', 502,158 )
 

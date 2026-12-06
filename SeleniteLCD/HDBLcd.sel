@@ -1,0 +1,150 @@
+#!./Selene
+--- My Home Dashboard, LCD 16x2 version
+
+lfs = require "lfs" -- LuaFileSystem
+
+Selene.Use("SelLCD")
+Selene.Use("SelTimer")
+Selene.Use("SelMQTT")
+Selene.Use("SelSharedVar")
+Selene.LetsGo() -- ensure late building dependencies
+
+-- Debug only
+-- require("tostring")
+
+	-- configuration
+local I2C_BUS = 1	-- Suitable for my BananaPI using mainline kernel and DTB
+local I2C_ADDR = 0x27	-- Screen address
+
+require (SELENE_SCRIPT_DIR .. "/LocalConfig")	-- Local configuration
+
+--
+-- Utilities
+--
+
+	--	Compatibility with newer Lua
+unpack = unpack or table.unpack
+if not table.pack then
+    function table.pack (...)
+        return {n=select('#',...); ...}
+    end
+end
+
+	-- merge t2 in t1
+function TableMerge( t1, t2 )
+	for _,v in pairs(t2) do
+		table.insert(t1, v)
+	end
+
+	return t1
+end
+
+	-- Log a message on the 2nd lines of the screen
+function Log( msg, lmsg )
+	lcd:SetCursor(0,1)
+	lcd:WriteString(string.format('%13s', msg))
+	SelLog.Log( lmsg or msg )
+end
+
+	-- Implement inclusions of multiple directories
+	-- filenames are stored before they are loaded
+	-- This is allowing to prioritise required files among several directories
+function MultiDirRequire()
+	local self = {}
+	local files = {}	-- files to load
+	function self.loaddir( dir )
+		for f in lfs.dir(SELENE_SCRIPT_DIR ..'/'.. dir) do
+			local attr = lfs.attributes( SELENE_SCRIPT_DIR ..'/'.. dir ..'/'.. f )
+			local found, len, res = f:find("^(.*)%.[^%.]*$")
+			if found and attr.mode == 'file' and res:sub(1,1) ~= '.' and f:match("^.+(%..+)$") ~= '.md' and string.len(res) ~= 0 then
+				if files[res] then
+					SelLog.Log('E', res .. ' erasing "' .. files[res] ..'"')
+				end
+				files[res] = dir ..'/'.. res
+			end
+		end
+	end
+
+	function self.requirefiles()
+		local keys = {}
+
+		for k,v in pairs(files) do
+			table.insert( keys, k )
+		end
+		table.sort(keys)
+
+		for _,k in ipairs(keys) do
+			SelLog.Log('L', files[k] .. ' loading')
+			require( files[k] )
+			SelLog.Log('L', files[k] .. ' loaded')
+		end
+	end
+
+	return self
+end
+
+--
+-- Main code
+--
+
+	-- Topics to follow
+Topics = {}
+
+	-- Cleaning
+function quitHDB()
+	lcd:Backlight(false)
+	lcd:Shutdown()
+	os.exit()
+end
+Selene.SigIntTask( quitHDB )
+
+	-- Init the screen handle
+lcd = SelLCD.Init(I2C_BUS, I2C_ADDR, true, false)
+SelLCD.SetTiming(500, 0)
+
+lcd:Clear()
+lcd:WriteString("Selene : ".. string.format("%.4f", SELENE_VERSION))
+lcd:Backlight(true)
+lcd:DisplayCtl(true, false, false)	-- On, but no cursor
+
+Log("Loading ...", "Loading modules ...")
+local linclude = MultiDirRequire()
+linclude.loaddir('Support')
+linclude.loaddir('Functions')
+linclude.requirefiles()
+
+Log("MQTT ...", "MQTT Broker connection ...")
+function disconnected()
+	Log("Disconnected");
+end
+
+local Brk, err = SelMQTT.Connect( MQTT_URL, { reliable=false, clientID=MQTT_ClientID.."_"..Selene.getHostname().."_"..Selene.getPid(), OnDisconnectTrigger=disconnected } )
+if err then
+	print( "Broker", err )
+	return
+end
+SelLog.Log(MQTT_ClientID.."_"..Selene.getHostname().."_"..Selene.getPid())
+
+_, err = Brk:Subscribe( Topics )
+if err then
+	SelLog.Log('F', err)
+	return
+end
+
+-- print(universal_tostring(Topics))
+
+-- Wait for events
+SelLog.Log("Here we go ...")
+lcd:Clear()
+while true do
+	local rt = table.pack( Selene.WaitFor(clockTimer) )
+	for _,ret in ipairs(rt) do	-- An immediate function to execute ?
+		if type(ret) == 'function' then
+			ret()
+		elseif SelError.isSelError(ret) then -- Technical error ?
+			SelLog.Log('E', "Error ".. ret:getLevel() ..": ".. ret:getMessage())
+		else	-- Unknown/unsupported action (dependency missing ?)
+			SelLog.Log('E', "Don't know what to do with ".. type(ret))
+		end
+	end
+end
